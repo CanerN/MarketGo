@@ -1,0 +1,7 @@
+# Satır sonları depoda LF olarak saklanır (Windows'ta çalışma kopyası git ayarına göre CRLF olabilir)
+* text=auto
+
+*.jpg binary
+*.png binary
+*.webp binary
+*.ico binary

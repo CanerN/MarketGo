@@ -1,0 +1,64 @@
+# MarketGo — tek komutla çalıştırma:  docker compose up --build
+# Önce .env.example dosyasını .env olarak kopyalayıp değerleri doldurun.
+# Arayüz: http://localhost:8080   ·   API dokümantasyonu (Scalar): http://localhost:5273/scalar
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: marketgo
+      MYSQL_USER: marketgo_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD .env dosyasında tanımlı olmalı}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD .env dosyasında tanımlı olmalı}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: MarketGo.API/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Development: açılışta migration uygulanır, admin ve kategoriler eklenir, /scalar API dokümantasyonu açılır.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Server=db;Port=3306;Database=marketgo;User=marketgo_app;Password=${MYSQL_PASSWORD};"
+      Jwt__Key: ${JWT_KEY:?JWT_KEY .env dosyasında tanımlı olmalı (en az 32 karakter)}
+      Seed__AdminEmail: ${ADMIN_EMAIL:-admin@marketgo.local}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?ADMIN_PASSWORD .env dosyasında tanımlı olmalı}
+      Cors__Origin: http://localhost:8080
+      App__PublicUrl: http://localhost:8080
+      # İsteğe bağlı: iyzico sandbox anahtarları (yoksa online ödeme ve Gel-Al kapalı olur)
+      Iyzico__ApiKey: ${IYZICO_API_KEY:-}
+      Iyzico__SecretKey: ${IYZICO_SECRET_KEY:-}
+      # İsteğe bağlı: SMTP yoksa doğrulama kodları API loguna yazılır (docker compose logs api)
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__From: ${SMTP_FROM:-}
+    ports:
+      - "5273:8080" # API'ye doğrudan erişim (Scalar: http://localhost:5273/scalar)
+    volumes:
+      - uploads:/app/wwwroot/uploads
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  mysql-data:
+  uploads:

@@ -1,0 +1,16 @@
+bin/
+obj/
+node_modules/
+dist/
+*.user
+.vs/
+.idea/
+.vscode/
+TestResults/
+*.log
+
+# Gizli ayarlar (docker compose) — örnek: .env.example
+.env
+
+# Market sahiplerinin yüklediği ürün görselleri
+backend/MarketGo.API/wwwroot/uploads/
