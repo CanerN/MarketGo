@@ -3,142 +3,475 @@
 MySQL 8, EF Core (code-first) ile yönetilir. Şema 6 migration ile oluşur (`backend/MarketGo.API/Migrations`).
 Toplam **32 tablo**: 31 uygulama tablosu + EF'nin `__EFMigrationsHistory` tablosu.
 
-> Diyagram, çalışan veritabanındaki gerçek foreign key'lerden (`information_schema.KEY_COLUMN_USAGE`) çıkarılmıştır.
-> GitHub ve VS Code Mermaid diyagramlarını doğrudan çizer.
+> Diyagram EF Core model özetinden (`Migrations/AppDbContextModelSnapshot.cs`) çıkarılmıştır: 31 tablonun tamamı, tüm sütunları
+> (351) ve 45 foreign key ilişkisi. `PK` birincil anahtar, `FK` yabancı anahtar, `UK` tek sütunlu benzersiz alan.
+> İlişki etiketleri foreign key sütunlarıdır; birden fazla sütun varsa bileşik foreign key'dir (market izolasyonu, aşağıya bakın).
+> GitHub'da diyagramın sağ üstündeki düğmelerle yakınlaştırıp tam ekran açabilirsiniz.
 
-## ER diyagramı (çekirdek iş tabloları)
+## ER diyagramı (31 tablonun tamamı)
 
 ```mermaid
 erDiagram
-    Users ||--o{ Markets : "sahibi (OwnerUserId)"
-    Users ||--o{ Addresses : "kayıtlı adres (en fazla 5)"
-    Users ||--o{ Orders : "müşteri"
-    Users ||--o{ Favorites : ""
-    Users ||--o{ Notifications : ""
-    Users ||--o{ RefreshTokens : ""
-
-    Markets ||--o{ MarketWorkingHours : "gün başına 1 aralık"
-    Markets ||--o{ MarketProducts : "kendi kataloğu"
-    Markets ||--o{ Favorites : ""
-    Markets ||--o{ Orders : ""
-    Markets ||--o{ Sales : ""
-    Markets ||--o{ CariAccounts : ""
-    Categories ||--o{ MarketProducts : ""
-
-    MarketProducts ||--o{ StockBatches : "parti (varsayılan: DEFAULT)"
-    StockBatches ||--o{ StockMovements : "her stok değişimi"
-    StockBatches ||--o{ StockReservations : "onaylı sipariş rezervi"
-
-    Orders ||--|{ OrderItems : ""
-    Orders ||--o{ OrderStatusHistory : "durum geçmişi"
-    Orders ||--o{ OrderPayments : "ödeme denemeleri"
-    OrderPayments ||--o| PaymentRefunds : "en fazla 1 tam iade"
-    OrderItems ||--o{ StockReservations : ""
-    Orders ||--o| Reviews : "teslim edilen siparişe 1 yorum"
-    Reviews ||--o{ ReviewAudits : "her değişiklik"
-    Orders ||--o| Sales : "teslimde online satış"
-
-    Sales ||--|{ SaleItems : ""
-    CariAccounts ||--o{ CariMovements : "tahsilat/ödeme/borç/alacak"
-    CariAccounts ||--o{ Purchases : "alış faturası"
-    Purchases ||--|{ PurchaseItems : ""
+    Roles ||--o{ UserRoles : "RoleId"
+    Users ||--o{ UserRoles : "UserId"
+    Users ||--o{ UserClaims : "UserId"
+    Users ||--o{ UserLogins : "UserId"
+    Users ||--o{ UserTokens : "UserId"
+    Roles ||--o{ RoleClaims : "RoleId"
+    Users ||--o{ RefreshTokens : "UserId"
+    Users ||--o| Markets : "OwnerUserId"
+    Markets ||--o{ MarketWorkingHours : "MarketId"
+    Categories ||--o{ MarketProducts : "CategoryId"
+    Markets ||--o{ MarketProducts : "MarketId"
+    MarketProducts ||--o{ StockBatches : "MarketProductId, MarketId"
+    OrderItems ||--o{ StockReservations : "OrderItemId, MarketProductId, MarketId"
+    StockBatches ||--o{ StockReservations : "StockBatchId, MarketProductId, MarketId"
+    Orders |o--o{ StockMovements : "OrderId"
+    Purchases |o--o{ StockMovements : "PurchaseId"
+    Sales |o--o{ StockMovements : "SaleId"
+    StockReservations |o--o| StockMovements : "StockReservationId"
+    StockBatches ||--o{ StockMovements : "StockBatchId, MarketProductId, MarketId"
+    Users ||--o{ Orders : "CustomerUserId"
+    Markets ||--o{ Orders : "MarketId"
+    MarketProducts ||--o{ OrderItems : "MarketProductId, MarketId"
+    Orders ||--o{ OrderItems : "OrderId, MarketId"
+    Orders ||--o{ OrderStatusHistory : "OrderId"
+    Orders ||--o{ OrderPayments : "OrderId, MarketId"
+    Orders ||--o{ PaymentRefunds : "OrderId"
+    OrderPayments ||--o| PaymentRefunds : "PaymentId"
+    Users ||--o{ Sales : "CreatedByUserId"
+    Markets ||--o{ Sales : "MarketId"
+    Orders |o--o| Sales : "OrderId"
+    MarketProducts ||--o{ SaleItems : "MarketProductId, MarketId"
+    Sales ||--o{ SaleItems : "SaleId, MarketId"
+    Markets ||--o{ CariAccounts : "MarketId"
+    Purchases |o--o{ CariMovements : "PurchaseId"
+    CariAccounts ||--o{ CariMovements : "CariAccountId, MarketId"
+    Users ||--o{ Purchases : "CreatedByUserId"
+    CariAccounts ||--o{ Purchases : "CariAccountId, MarketId"
+    MarketProducts ||--o{ PurchaseItems : "MarketProductId, MarketId"
+    Purchases ||--o{ PurchaseItems : "PurchaseId, MarketId"
+    Users ||--o{ Addresses : "UserId"
+    Markets ||--o{ Favorites : "MarketId"
+    Users ||--o{ Favorites : "UserId"
+    Orders ||--o| Reviews : "OrderId, MarketId, CustomerUserId"
+    Reviews ||--o{ ReviewAudits : "ReviewId"
+    Users ||--o{ Notifications : "UserId"
 
     Users {
         bigint Id PK
-        string FullName
-        string Email
-        string PhoneNumber
+        int AccessFailedCount
+        text ConcurrencyStamp
+        datetime CreatedAt
+        varchar Email
+        bool EmailConfirmed
+        varchar FullName
         bool IsActive
+        bool LockoutEnabled
+        datetime LockoutEnd
+        varchar NormalizedEmail
+        varchar NormalizedUserName UK
+        text PasswordHash
+        text PhoneNumber
+        bool PhoneNumberConfirmed
+        text SecurityStamp
+        bool TwoFactorEnabled
+        varchar UserName
+    }
+    Roles {
+        bigint Id PK
+        text ConcurrencyStamp
+        varchar Name
+        varchar NormalizedName UK
+    }
+    UserRoles {
+        bigint UserId PK, FK
+        bigint RoleId PK, FK
+    }
+    UserClaims {
+        int Id PK
+        text ClaimType
+        text ClaimValue
+        bigint UserId FK
+    }
+    UserLogins {
+        varchar LoginProvider PK
+        varchar ProviderKey PK
+        text ProviderDisplayName
+        bigint UserId FK
+    }
+    UserTokens {
+        bigint UserId PK, FK
+        varchar LoginProvider PK
+        varchar Name PK
+        text Value
+    }
+    RoleClaims {
+        int Id PK
+        text ClaimType
+        text ClaimValue
+        bigint RoleId FK
+    }
+    RefreshTokens {
+        bigint Id PK
+        datetime CreatedAt
+        varchar CreatedByIp
+        datetime ExpiresAt
+        bigint ReplacedByTokenId
+        datetime RevokedAt
+        varchar RevokedReason
+        varchar TokenHash UK
+        bigint UserId FK
     }
     Markets {
         bigint Id PK
-        bigint OwnerUserId FK
-        string Name
-        string City
-        string District
-        decimal Latitude
-        decimal Longitude
-        enum Status "Pending|Approved|Rejected|Suspended"
-        bool IsAcceptingOrders
-        bool HomeDeliveryEnabled
+        varchar AddressLine
+        varchar City
+        datetime CreatedAt
         decimal DeliveryFee
         decimal DeliveryRadiusKm
+        varchar Description
+        varchar District
+        bool HomeDeliveryEnabled
+        varchar ImageUrl
+        bool IsAcceptingOrders
+        bool IsTemporarilyClosed
+        decimal Latitude
+        decimal Longitude
+        decimal MinDeliveryOrderAmount
+        varchar Name
+        bigint OwnerUserId FK, UK
+        int PendingOrderTimeoutMinutes
+        varchar Phone
+        bool PickupEnabled
+        varchar RejectionReason
+        datetime ReviewedAt
+        bigint ReviewedByUserId
+        enum Status "Pending|Approved|Rejected|Suspended"
+        datetime TemporarilyClosedUntil
+        datetime UpdatedAt
+    }
+    MarketWorkingHours {
+        bigint Id PK
+        time CloseTime
+        int DayOfWeek
+        bool IsClosed
+        bigint MarketId FK
+        time OpenTime
+    }
+    Categories {
+        bigint Id PK
+        bool IsActive
+        varchar Name UK
+        int SortOrder
     }
     MarketProducts {
         bigint Id PK
-        bigint MarketId FK
+        varchar Barcode "market içinde UNIQUE"
+        varchar BrandName
         bigint CategoryId FK
-        string Barcode "market içinde UNIQUE"
-        string Name
-        enum Unit "Piece|Kilogram"
-        decimal SalePrice
-        decimal PurchasePrice
+        datetime CreatedAt
         decimal CriticalStockLevel
+        varchar Description
+        varchar ImageUrl
+        bool IsActive
+        bool IsAvailableForOnlineOrder
+        bigint MarketId FK
+        varchar Name
+        varchar NormalizedName
+        decimal PurchasePrice
+        decimal SalePrice
+        enum Unit "Piece|Kilogram"
+        datetime UpdatedAt
     }
     StockBatches {
         bigint Id PK
-        bigint MarketProductId FK
-        string BatchCode
+        varchar BatchCode
+        datetime CreatedAt
         date ExpiryDate
+        bool IsActive
+        bigint MarketId FK
+        bigint MarketProductId FK
         decimal OnHandQuantity
         decimal ReservedQuantity
+        datetime UpdatedAt
+    }
+    StockReservations {
+        bigint Id PK
+        datetime CreatedAt
+        bigint MarketId FK
+        bigint MarketProductId FK
+        bigint OrderItemId FK
+        decimal Quantity
+        varchar ReleaseReason
+        datetime ResolvedAt
+        varchar Status
+        bigint StockBatchId FK
+    }
+    StockMovements {
+        bigint Id PK
+        datetime CreatedAt
+        bigint CreatedByUserId
+        bigint MarketId FK
+        bigint MarketProductId FK
+        varchar MovementType
+        decimal OnHandAfter
+        bigint OrderId FK
+        bigint PurchaseId FK
+        decimal QuantityChange
+        varchar Reason
+        bigint SaleId FK
+        bigint StockBatchId FK
+        bigint StockReservationId FK, UK
     }
     Orders {
         bigint Id PK
-        string OrderNumber "MG-yyyyMMdd-000001"
-        bigint MarketId FK
+        datetime ApprovedAt
+        varchar CancellationReason
+        datetime CancelledAt
+        varchar CancelledBy
+        varchar ClientRequestId
+        varchar CourierName
+        datetime CreatedAt
+        varchar CustomerNameSnapshot
+        varchar CustomerNote
+        varchar CustomerPhoneSnapshot
         bigint CustomerUserId FK
+        datetime DeliveredAt
+        bigint DeliveryAddressId
+        varchar DeliveryAddressLine "adresin KOPYASI"
+        varchar DeliveryAddressTitle
+        varchar DeliveryCity
+        varchar DeliveryDistrict
+        decimal DeliveryFee
+        decimal DeliveryLatitude
+        decimal DeliveryLongitude
+        varchar DeliveryPhone
+        datetime ExpiresAt
+        bigint MarketId FK
+        varchar OrderNumber UK "MG-yyyyMMdd-000001"
         enum OrderType "Pickup|HomeDelivery"
-        enum Status "AwaitingPayment..Delivered"
+        datetime OutForDeliveryAt
+        datetime PaidAt
+        bigint PaidByUserId
+        bigint PaidPaymentId
         enum PaymentOption "Online|CashOnDelivery|CardOnDelivery"
         enum PaymentStatus "Unpaid|Paid|Refunding|Refunded"
+        datetime ReadyAt
+        datetime RefundedAt
+        varchar RejectionReason
+        enum Status "AwaitingPayment..Delivered"
         decimal SubTotal
-        decimal DeliveryFee
         decimal TotalAmount
-        string DeliveryAddressLine "adresin KOPYASI"
+        datetime UpdatedAt
+    }
+    OrderItems {
+        bigint Id PK
+        decimal LineTotal
+        bigint MarketId FK
+        bigint MarketProductId FK
+        bigint OrderId FK
+        varchar ProductNameSnapshot
+        decimal Quantity
+        varchar Unit
+        decimal UnitPrice
+        decimal UnitPurchasePrice
+    }
+    OrderStatusHistory {
+        bigint Id PK
+        varchar ChangedByType
+        bigint ChangedByUserId
+        datetime CreatedAt
+        varchar FromStatus
+        varchar Note
+        bigint OrderId FK
+        varchar ToStatus
     }
     OrderPayments {
         bigint Id PK
-        bigint OrderId FK
-        enum Provider "Iyzico|Manual"
-        enum Status "Initiated|Succeeded|Failed|Expired|Refunded"
         decimal Amount
+        varchar CardAssociation
+        varchar CardLast4
+        varchar ClientIp
+        datetime CompletedAt
+        varchar ConversationId UK
+        datetime CreatedAt
+        varchar Currency
+        varchar ErrorMessage
         bool IsTest "sandbox ödemesi"
-        string ProviderTransactionId
+        bigint MarketId FK
+        varchar Method
+        bigint OrderId FK
+        varchar PaymentPageUrl
+        enum Provider "Iyzico|Manual"
+        varchar ProviderPaymentId
+        varchar ProviderToken UK
+        varchar ProviderTransactionId
+        bigint RecordedByUserId
+        enum Status "Initiated|Succeeded|Failed|Expired|Refunded"
+        datetime UpdatedAt
     }
     PaymentRefunds {
         bigint Id PK
-        bigint PaymentId FK "UNIQUE"
-        bigint OrderId FK
-        enum Status "Pending|Processing|Succeeded|Failed"
+        decimal Amount
         int Attempts
+        datetime CompletedAt
+        datetime CreatedAt
+        varchar LastError
         datetime NextAttemptAt
-    }
-    Reviews {
-        bigint Id PK
-        bigint OrderId FK "UNIQUE"
-        int Rating "CHECK 1-5"
-        string Comment "en fazla 500"
-        bool IsVisible
+        bigint OrderId FK
+        bigint PaymentId FK, UK "UNIQUE"
+        varchar ProviderReference
+        varchar Reason
+        varchar ResolutionNote
+        bigint ResolvedByUserId
+        enum Status "Pending|Processing|Succeeded|Failed"
+        datetime UpdatedAt
     }
     Sales {
         bigint Id PK
-        bigint MarketId FK
-        enum Source "Pos|Online"
-        bigint OrderId FK
-        decimal TotalAmount
-        bool IsTestPayment
+        datetime CreatedAt
+        bigint CreatedByUserId FK
         datetime DeletedAt "fatura iptali"
+        bool IsTestPayment
+        bigint MarketId FK
+        bigint OrderId FK, UK
+        varchar PaymentMethod
+        datetime SaleDate
+        enum Source "Pos|Online"
+        decimal TotalAmount
+        datetime UpdatedAt
+    }
+    SaleItems {
+        bigint Id PK
+        decimal LineTotal
+        bigint MarketId FK
+        bigint MarketProductId FK
+        varchar ProductNameSnapshot
+        decimal Quantity
+        bigint SaleId FK
+        varchar Unit
+        decimal UnitPrice
+        decimal UnitPurchasePrice
     }
     CariAccounts {
         bigint Id PK
+        varchar Address
+        datetime CreatedAt
+        varchar Email
+        bool IsDeleted
         bigint MarketId FK
-        string Name
+        varchar Name
+        varchar Note
+        varchar Phone
+        varchar TaxNumber
+        varchar TaxOffice
         enum Type "Supplier|Customer|Both"
+        datetime UpdatedAt
+    }
+    CariMovements {
+        bigint Id PK
+        bigint CariAccountId FK
+        datetime CreatedAt
+        bigint CreatedByUserId
+        decimal Credit
+        decimal Debit
+        varchar Description
+        bigint MarketId FK
+        datetime MovementDate
+        varchar PaymentMethod
+        bigint PurchaseId FK
+        varchar Type
+    }
+    Purchases {
+        bigint Id PK
+        bigint CariAccountId FK
+        datetime CreatedAt
+        bigint CreatedByUserId FK
+        datetime DeletedAt
+        varchar DocumentNo
+        datetime InvoiceDate
+        bigint MarketId FK
+        varchar Note
+        varchar PaymentMethod
+        decimal TotalAmount
+        datetime UpdatedAt
+    }
+    PurchaseItems {
+        bigint Id PK
+        decimal LineTotal
+        bigint MarketId FK
+        bigint MarketProductId FK
+        varchar ProductNameSnapshot
+        bigint PurchaseId FK
+        decimal Quantity
+        varchar Unit
+        decimal UnitPrice
+    }
+    Addresses {
+        bigint Id PK
+        varchar ApartmentNo
+        varchar BuildingNo
+        varchar City
+        datetime CreatedAt
+        varchar Directions
+        varchar District
+        varchar Floor
+        bool IsDefault
+        decimal Latitude
+        decimal Longitude
+        varchar Neighborhood
+        varchar Street
+        varchar Title
+        datetime UpdatedAt
+        bigint UserId FK
+    }
+    Favorites {
+        bigint Id PK
+        datetime CreatedAt
+        bigint MarketId FK
+        bigint UserId FK
+    }
+    Reviews {
+        bigint Id PK
+        varchar Comment "en fazla 500"
+        datetime CreatedAt
+        bigint CustomerUserId FK
+        datetime DeletedAt
+        datetime HiddenAt
+        bigint HiddenByUserId
+        varchar HiddenReason
+        bool IsVisible
+        bigint MarketId FK
+        bigint OrderId FK, UK "UNIQUE"
+        int Rating "CHECK 1-5"
+        datetime UpdatedAt
+    }
+    ReviewAudits {
+        bigint Id PK
+        varchar Action
+        varchar ActorType
+        bigint ActorUserId
+        datetime CreatedAt
+        varchar NewComment
+        int NewRating
+        varchar Note
+        varchar OldComment
+        int OldRating
+        bigint ReviewId FK
+    }
+    Notifications {
+        bigint Id PK
+        datetime CreatedAt
+        int EmailAttempts
+        varchar EmailStatus
+        bool IsRead
+        varchar Message
+        bigint OrderId
+        varchar Title
+        bigint UserId FK
     }
 ```
-
-Identity tabloları (ASP.NET Core Identity): `Users`, `Roles`, `UserRoles`, `UserClaims`, `UserLogins`, `UserTokens`, `RoleClaims`.
 
 ## Tablolar
 
